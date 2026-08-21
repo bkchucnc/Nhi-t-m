@@ -1,0 +1,1113 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hệ Thống Giám Sát Nhiệt Độ & Độ Ẩm Phòng</title>
+<!-- Thư viện xuất Excel -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<!-- Thư viện Biểu đồ Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+  :root {
+    --primary: #0284c7;
+    --primary-dark: #0369a1;
+    --success: #16a34a;
+    --danger: #dc2626;
+    --warning: #d97706;
+    --bg: #f1f5f9;
+    --card: #ffffff;
+    --text: #0f172a;
+    --text-muted: #64748b;
+    --border: #cbd5e1;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { background: var(--bg); color: var(--text); padding: 14px; }
+  .container { max-width: 1350px; margin: 0 auto; }
+
+  /* Màn hình Đăng Nhập & Đăng Ký */
+  #loginOverlay, #changePassOverlay {
+    position: fixed; inset: 0; background: rgba(15, 23, 42, 0.75);
+    display: flex; justify-content: center; align-items: center; z-index: 9999;
+  }
+  .login-card {
+    background: #fff; padding: 28px; border-radius: 12px; width: 100%; max-width: 420px;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+  }
+  .login-card h2 { font-size: 18px; margin-bottom: 6px; color: var(--primary-dark); text-align: center; }
+  .login-card p { font-size: 12px; color: var(--text-muted); text-align: center; margin-bottom: 16px; }
+  
+  .auth-toggle { display: flex; border-bottom: 2px solid #e2e8f0; margin-bottom: 16px; }
+  .auth-toggle button { flex: 1; padding: 8px; border-radius: 0; border: none; background: none; font-weight: 700; color: var(--text-muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -2px; }
+  .auth-toggle button.active { color: var(--primary); border-bottom-color: var(--primary); }
+
+  /* Header & Dashboard */
+  header { display: flex; justify-content: space-between; align-items: center; background: var(--card); padding: 16px 20px; border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); margin-bottom: 16px; flex-wrap: wrap; gap: 12px; }
+  .header-title h1 { font-size: 20px; font-weight: 800; color: #0f172a; }
+  .header-title p { font-size: 12.5px; color: var(--text-muted); margin-top: 2px; }
+  
+  .header-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .clock-badge { background: linear-gradient(135deg, #0369a1, #0284c7); color: #fff; padding: 6px 12px; border-radius: 8px; font-weight: 700; font-size: 12px; text-align: center; }
+  .user-badge { background: #e0f2fe; color: var(--primary-dark); padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 700; border: 1px solid #bae6fd; }
+
+  /* Nút bấm */
+  button { cursor: pointer; padding: 7px 14px; border: none; border-radius: 6px; font-weight: 600; font-size: 12.5px; display: inline-flex; align-items: center; gap: 6px; transition: all 0.15s; }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-primary:hover { background: var(--primary-dark); }
+  .btn-success { background: var(--success); color: #fff; }
+  .btn-danger { background: var(--danger); color: #fff; }
+  .btn-outline { background: #fff; border: 1px solid var(--border); color: var(--text); }
+  .btn-outline:hover { background: #f8fafc; border-color: var(--primary); color: var(--primary); }
+
+  /* Bố cục lưới */
+  .grid-dashboard { display: grid; grid-template-columns: 380px 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 992px) { .grid-dashboard { grid-template-columns: 1fr; } }
+
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.04); margin-bottom: 16px; }
+  .card-title { font-size: 14px; font-weight: 700; color: var(--primary-dark); margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+
+  .form-group { margin-bottom: 11px; }
+  label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; color: #334155; }
+  input, select, textarea { width: 100%; padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; outline: none; }
+  input:focus, select:focus { border-color: var(--primary); }
+
+  /* Khung so sánh trực tiếp khi nhập */
+  .live-check-box { background: #f8fafc; border: 1px dashed var(--border); border-radius: 8px; padding: 12px; margin-top: 10px; }
+  .status-tag { display: inline-block; padding: 4px 10px; border-radius: 6px; font-weight: 800; font-size: 12px; text-transform: uppercase; }
+  .tag-pass { background: #dcfce7; color: var(--success); border: 1px solid #86efac; }
+  .tag-fail { background: #fee2e2; color: var(--danger); border: 1px solid #fca5a5; }
+
+  /* Bảng dữ liệu */
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 8px; }
+  th, td { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+  th { background: #f8fafc; color: var(--text-muted); font-weight: 700; }
+  tr:hover { background: #f8fafc; }
+
+  .badge-pass { color: var(--success); font-weight: 700; background: #dcfce7; padding: 2px 6px; border-radius: 4px; }
+  .badge-fail { color: var(--danger); font-weight: 700; background: #fee2e2; padding: 2px 6px; border-radius: 4px; }
+  .badge-pending { color: var(--warning); font-weight: 700; background: #fef3c7; padding: 2px 6px; border-radius: 4px; }
+
+  /* Tabs */
+  .tab-nav { display: flex; gap: 6px; border-bottom: 1px solid var(--border); margin-bottom: 14px; flex-wrap: wrap; }
+  .tab-btn { background: none; border: none; padding: 8px 14px; font-size: 13px; font-weight: 600; color: var(--text-muted); cursor: pointer; border-bottom: 2px solid transparent; }
+  .tab-btn.active { color: var(--primary); border-bottom-color: var(--primary); }
+  .tab-pane { display: none; }
+  .tab-pane.active { display: block; }
+
+  /* Phân quyền ẩn hiện */
+  .admin-only { display: inline-block; }
+  body.role-user .admin-only { display: none !important; }
+
+  @media print {
+    header .header-tools, .grid-dashboard > aside, .tab-nav, .no-print, button, #loginOverlay, #changePassOverlay { display: none !important; }
+    body { background: #fff; padding: 0; }
+    .grid-dashboard { display: block; }
+    .card { border: none; box-shadow: none; padding: 0; }
+    .tab-pane { display: block !important; margin-bottom: 30px; }
+  }
+</style>
+</head>
+<body class="role-user">
+
+<!-- MODAL ĐĂNG NHẬP / ĐĂNG KÝ -->
+<div id="loginOverlay">
+  <div class="login-card">
+    <h2>🌡️ Hệ Thống Giám Sát Nhiệt Ẩm</h2>
+    <div class="auth-toggle">
+      <button type="button" id="tabAuthLogin" class="active" onclick="toggleAuthMode('login')">Đăng Nhập</button>
+      <button type="button" id="tabAuthRegister" onclick="toggleAuthMode('register')">Đăng Ký Tài Khoản</button>
+    </div>
+
+    <!-- FORM ĐĂNG NHẬP -->
+    <form id="formLogin" onsubmit="handleLogin(event)">
+      <div class="form-group">
+        <label>Tên đăng nhập:</label>
+        <input type="text" id="loginUsername" required placeholder="Nhập tên đăng nhập">
+      </div>
+      <div class="form-group">
+        <label>Mật khẩu:</label>
+        <input type="password" id="loginPassword" required placeholder="••••••••">
+      </div>
+      <button type="submit" class="btn-primary" style="width:100%; padding:10px; justify-content:center; margin-top:8px;">Đăng Nhập</button>
+    </form>
+
+    <!-- FORM ĐĂNG KÝ USER -->
+    <form id="formRegister" onsubmit="handleRegister(event)" style="display:none;">
+      <div class="form-group">
+        <label>Tên hiển thị / Họ & Tên kỹ thuật viên:</label>
+        <input type="text" id="regDisplayName" required placeholder="VD: Nguyễn Văn A">
+      </div>
+      <div class="form-group">
+        <label>Tên đăng nhập (viết liền không dấu):</label>
+        <input type="text" id="regUsername" required placeholder="VD: nguyenvana">
+      </div>
+      <div class="form-group">
+        <label>Mật khẩu:</label>
+        <input type="password" id="regPassword" required placeholder="••••••••">
+      </div>
+      <div class="form-group">
+        <label>Xác nhận mật khẩu:</label>
+        <input type="password" id="regPasswordConfirm" required placeholder="••••••••">
+      </div>
+      <button type="submit" class="btn-success" style="width:100%; padding:10px; justify-content:center; margin-top:8px;">Gửi Đăng Ký Chờ Duyệt</button>
+    </form>
+  </div>
+</div>
+
+<!-- MODAL ĐỔI MẬT KHẨU CHO USER HIỆN TẠI -->
+<div id="changePassOverlay" style="display:none;">
+  <div class="login-card">
+    <h2>🔑 Đổi Mật Khẩu Cá Nhân</h2>
+    <p id="changePassUserTitle">Đang cập nhật mật khẩu...</p>
+    <form onsubmit="handleChangePassword(event)">
+      <div class="form-group">
+        <label>Mật khẩu hiện tại:</label>
+        <input type="password" id="oldPassword" required placeholder="••••••••">
+      </div>
+      <div class="form-group">
+        <label>Mật khẩu mới:</label>
+        <input type="password" id="newPassword" required placeholder="••••••••">
+      </div>
+      <div class="form-group">
+        <label>Nhập lại mật khẩu mới:</label>
+        <input type="password" id="confirmNewPassword" required placeholder="••••••••">
+      </div>
+      <div style="display:flex; gap:10px; margin-top:12px;">
+        <button type="button" class="btn-outline" style="flex:1; justify-content:center;" onclick="closeChangePassModal()">Hủy</button>
+        <button type="submit" class="btn-primary" style="flex:1; justify-content:center;">Lưu Mật Khẩu</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="container" id="mainApp" style="display:none;">
+  <header>
+    <div class="header-title">
+      <h1>🌡️ Giám Sát Nhiệt Độ & Độ Ẩm Phòng</h1>
+      <p>Kiểm soát chất lượng theo biểu đồ chuẩn (Control Chart) & Đồng bộ Google Sheets</p>
+    </div>
+    <div class="header-tools">
+      <div class="user-badge" id="currentUserDisplay">👤 Đang kết nối...</div>
+      <div class="clock-badge">
+        <div id="liveClock">00:00:00</div>
+        <div id="liveDate" style="font-size:11px; font-weight:normal; opacity:0.9;">--/--/----</div>
+      </div>
+      <button class="btn-outline no-print" onclick="openChangePassModal()">🔑 Đổi mật khẩu</button>
+      <button class="btn-outline no-print" onclick="syncFromGoogleSheets()" title="Tải dữ liệu từ Google Sheets">🔄 Đồng bộ Cloud</button>
+      <button class="btn-outline no-print" onclick="requestNotificationPermission()">🔔 Bật thông báo</button>
+      <button class="btn-success no-print" onclick="exportExcel()">📊 Xuất Excel</button>
+      <button class="btn-primary no-print" onclick="window.print()">📄 In / Xuất PDF</button>
+      <button class="btn-danger no-print" onclick="handleLogout()">🚪 Đăng xuất</button>
+    </div>
+  </header>
+
+  <div class="grid-dashboard">
+    <!-- CỘT TRÁI: FORM NHẬP THÔNG TIN -->
+    <aside>
+      <div class="card">
+        <div class="card-title">
+          <span>📝 Nhập Số Liệu Đo Trực Tuyến</span>
+        </div>
+
+        <form id="recordForm" onsubmit="saveRecord(event)">
+          <div class="form-group">
+            <label>Chọn Phòng / Khu vực kiểm tra:</label>
+            <select id="inputRoom" onchange="updateRefInfo()" required></select>
+          </div>
+
+          <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+            <div class="form-group">
+              <label>Nhiệt độ đo (°C):</label>
+              <input type="number" id="inputTemp" step="0.1" required placeholder="VD: 24.5" oninput="evaluateRealtime()">
+            </div>
+            <div class="form-group">
+              <label>Độ ẩm đo (%):</label>
+              <input type="number" id="inputHumid" step="0.1" required placeholder="VD: 55.0" oninput="evaluateRealtime()">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Người thực hiện:</label>
+            <input type="text" id="inputUser" required placeholder="Tên kỹ thuật viên">
+          </div>
+
+          <div class="form-group">
+            <label>Ghi chú / Hành động khắc phục:</label>
+            <input type="text" id="inputNotes" placeholder="VD: Đã bật thêm máy hút ẩm...">
+          </div>
+
+          <!-- Khung máy tự so sánh kết quả tức thì -->
+          <div class="live-check-box">
+            <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:4px;">Chuẩn tham chiếu phòng này:</div>
+            <div style="font-size:12px; font-weight:700;" id="refDisplay">--</div>
+            <div style="margin-top:8px; display:flex; justify-content:space-between; align-items:center;">
+              <span style="font-size:12px; font-weight:700;">Kết luận tự động:</span>
+              <span class="status-tag tag-pass" id="liveConclusion">Chờ nhập liệu</span>
+            </div>
+          </div>
+
+          <button type="submit" id="btnSaveRecord" class="btn-primary" style="width:100%; margin-top:12px; padding:10px; justify-content:center;">💾 Lưu & Đồng Bộ</button>
+        </form>
+      </div>
+
+      <!-- KHUNG TRẠNG THÁI ĐỒNG BỘ GOOGLE SHEETS -->
+      <div class="card no-print">
+        <div class="card-title"><span>☁️ Trạng Thái Google Sheets</span></div>
+        <div style="font-size:12px; color:var(--text-muted); margin-bottom:8px;" id="cloudSyncStatus">
+          Sẵn sàng đồng bộ trực tuyến.
+        </div>
+        <button class="btn-outline" style="width:100%; justify-content:center;" onclick="sendSummaryEmail()">📧 Gửi Email Báo Cáo</button>
+      </div>
+    </aside>
+
+    <!-- CỘT PHẢI: BẢNG DỮ LIỆU, CONTROL CHART, CẤU HÌNH & QUẢN LÝ USER -->
+    <main>
+      <div class="card">
+        <div class="tab-nav">
+          <button class="tab-btn active" onclick="switchTab('history')">📋 Nhật Ký Đo Hàng Ngày</button>
+          <button class="tab-btn" onclick="switchTab('chart')">📈 Biểu Đồ Control-Chart</button>
+          <button class="tab-btn admin-only" onclick="switchTab('users')">👥 Quản Lý Thành Viên (Admin)</button>
+          <button class="tab-btn admin-only" onclick="switchTab('rooms')">⚙️ Cấu Hình Phòng (Admin)</button>
+          <button class="tab-btn admin-only" onclick="switchTab('cloud')">🔗 Cấu Hình Google Sheets (Admin)</button>
+        </div>
+
+        <!-- TAB 1: NHẬT KÝ ĐO -->
+        <div class="tab-pane active" id="tab-history">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; flex-wrap:wrap; gap:8px;">
+            <div style="font-size:13px; font-weight:700;">Lịch Sử Ghi Nhận Nhiệt Ẩm</div>
+            <button class="btn-outline no-print admin-only" onclick="clearAllLogs()" style="color:var(--danger);">🗑️ Xóa toàn bộ lịch sử</button>
+          </div>
+
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Thời gian đo trực tuyến</th>
+                  <th>Phòng</th>
+                  <th>Nhiệt độ (°C)</th>
+                  <th>Độ ẩm (%)</th>
+                  <th>Kết luận</th>
+                  <th>Người đo</th>
+                  <th>Ghi chú</th>
+                  <th class="no-print admin-only">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="historyTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- TAB 2: BIỂU ĐỒ CONTROL CHART -->
+        <div class="tab-pane" id="tab-chart">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
+            <div>
+              <div style="font-size:13px; font-weight:700;">Biểu Đồ Kiểm Soát Giới Hạn (Control-Chart)</div>
+              <p style="font-size:11.5px; color:var(--text-muted);">Đường đỏ nét đứt thể hiện dải giới hạn UCL (Max) và LCL (Min)</p>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <label style="margin:0; font-size:12px;">Xem phòng:</label>
+              <select id="chartRoomSelect" onchange="renderControlCharts()" style="width: auto; min-width: 180px;"></select>
+            </div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr; gap: 20px;">
+            <div style="border: 1px solid var(--border); border-radius: 8px; padding: 12px; background: #fff;">
+              <h4 style="font-size: 13px; color: var(--primary-dark); margin-bottom: 8px;">Control-Chart: Nhiệt Độ (°C)</h4>
+              <div style="position: relative; height: 260px; width: 100%;">
+                <canvas id="tempControlChart"></canvas>
+              </div>
+            </div>
+
+            <div style="border: 1px solid var(--border); border-radius: 8px; padding: 12px; background: #fff;">
+              <h4 style="font-size: 13px; color: #0284c7; margin-bottom: 8px;">Control-Chart: Độ Ẩm (%)</h4>
+              <div style="position: relative; height: 260px; width: 100%;">
+                <canvas id="humidControlChart"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: QUẢN LÝ USER & PHÊ DUYỆT (CHỈ ADMIN) -->
+        <div class="tab-pane admin-only" id="tab-users">
+          <div style="font-size:13px; font-weight:700; margin-bottom:10px;">Danh Sách Thành Viên & Phê Duyệt Tài Khoản</div>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Tên đăng nhập</th>
+                  <th>Họ và Tên hiển thị</th>
+                  <th>Vai trò</th>
+                  <th>Trạng thái</th>
+                  <th>Thao tác Admin</th>
+                </tr>
+              </thead>
+              <tbody id="usersTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- TAB 4: CẤU HÌNH PHÒNG (CHỈ ADMIN) -->
+        <div class="tab-pane admin-only" id="tab-rooms">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <div style="font-size:13px; font-weight:700;">Danh Sách Phòng & Thiết Lập Ngưỡng Chuẩn</div>
+            <button class="btn-primary" onclick="showAddRoomModal()">➕ Thêm Phòng Mới</button>
+          </div>
+
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Tên Phòng / Khu Vực</th>
+                  <th>Nhiệt Độ Chuẩn (Min - Max)</th>
+                  <th>Độ Ẩm Chuẩn (Min - Max)</th>
+                  <th>Ghi chú tiêu chuẩn</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="roomsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- TAB 5: CẤU HÌNH GOOGLE SHEETS (CHỈ ADMIN) -->
+        <div class="tab-pane admin-only" id="tab-cloud">
+          <div style="font-size:13px; font-weight:700; margin-bottom:10px;">Cấu Hình Kết Nối Google Sheets Web App</div>
+          <p style="font-size:12px; color:var(--text-muted); margin-bottom:12px;">
+            Dán đường dẫn Google Apps Script Web App (URL dạng <code>https://script.google.com/macros/s/.../exec</code>) để kích hoạt lưu trữ đám mây:
+          </p>
+          <div class="form-group">
+            <label>Google Apps Script Web App URL:</label>
+            <input type="url" id="inputGoogleSheetUrl" placeholder="https://script.google.com/macros/s/.../exec">
+          </div>
+          <button class="btn-primary" onclick="saveGoogleSheetConfig()">💾 Lưu Cấu Hình Google Sheets</button>
+        </div>
+
+      </div>
+    </main>
+  </div>
+</div>
+
+<script>
+  // 1. TÀI KHOẢN & PHÂN QUYỀN HỆ THỐNG
+  let systemUsers = JSON.parse(localStorage.getItem('system_users_v3')) || {
+    'admin': { pass: 'knh12345', role: 'admin', name: 'Quản Trị Viên (Admin)', approved: true }
+  };
+  
+  if (!systemUsers['admin'] || systemUsers['admin'].pass === 'admin123') {
+    systemUsers['admin'] = { pass: 'knh12345', role: 'admin', name: 'Quản Trị Viên (Admin)', approved: true };
+    localStorage.setItem('system_users_v3', JSON.stringify(systemUsers));
+  }
+
+  let currentUser = JSON.parse(sessionStorage.getItem('logged_user')) || null;
+
+  function saveUsers() {
+    localStorage.setItem('system_users_v3', JSON.stringify(systemUsers));
+  }
+
+  function toggleAuthMode(mode) {
+    if (mode === 'login') {
+      document.getElementById('formLogin').style.display = 'block';
+      document.getElementById('formRegister').style.display = 'none';
+      document.getElementById('tabAuthLogin').classList.add('active');
+      document.getElementById('tabAuthRegister').classList.remove('active');
+    } else {
+      document.getElementById('formLogin').style.display = 'none';
+      document.getElementById('formRegister').style.display = 'block';
+      document.getElementById('tabAuthLogin').classList.remove('active');
+      document.getElementById('tabAuthRegister').classList.add('active');
+    }
+  }
+
+  function handleRegister(e) {
+    e.preventDefault();
+    const displayName = document.getElementById('regDisplayName').value.trim();
+    const username = document.getElementById('regUsername').value.trim().toLowerCase();
+    const pass = document.getElementById('regPassword').value;
+    const confirmPass = document.getElementById('regPasswordConfirm').value;
+
+    if (pass !== confirmPass) {
+      alert('Xác nhận mật khẩu không khớp!');
+      return;
+    }
+    if (systemUsers[username]) {
+      alert('Tên đăng nhập này đã tồn tại! Vui lòng chọn tên khác.');
+      return;
+    }
+
+    systemUsers[username] = {
+      pass: pass,
+      role: 'user',
+      name: displayName,
+      approved: false
+    };
+    saveUsers();
+
+    alert('Đăng ký tài khoản thành công! Vui lòng chờ Admin phê duyệt tài khoản trước khi đăng nhập.');
+    document.getElementById('formRegister').reset();
+    toggleAuthMode('login');
+  }
+
+  function handleLogin(e) {
+    e.preventDefault();
+    const u = document.getElementById('loginUsername').value.trim().toLowerCase();
+    const p = document.getElementById('loginPassword').value.trim();
+
+    if (!systemUsers[u] || systemUsers[u].pass !== p) {
+      alert('Tên đăng nhập hoặc mật khẩu không chính xác!');
+      return;
+    }
+
+    if (!systemUsers[u].approved) {
+      alert('Tài khoản của bạn đang ở trạng thái CHỜ ADMIN PHÊ DUYỆT. Vui lòng thử lại sau!');
+      return;
+    }
+
+    currentUser = { username: u, role: systemUsers[u].role, name: systemUsers[u].name };
+    sessionStorage.setItem('logged_user', JSON.stringify(currentUser));
+    checkAuth();
+  }
+
+  function handleLogout() {
+    if (confirm('Bạn có chắc chắn muốn đăng xuất?')) {
+      sessionStorage.removeItem('logged_user');
+      currentUser = null;
+      checkAuth();
+    }
+  }
+
+  function openChangePassModal() {
+    if (!currentUser) return;
+    document.getElementById('changePassUserTitle').innerText = `Tài khoản: ${currentUser.name} (@${currentUser.username})`;
+    document.getElementById('oldPassword').value = '';
+    document.getElementById('newPassword').value = '';
+    document.getElementById('confirmNewPassword').value = '';
+    document.getElementById('changePassOverlay').style.display = 'flex';
+  }
+
+  function closeChangePassModal() {
+    document.getElementById('changePassOverlay').style.display = 'none';
+  }
+
+  function handleChangePassword(e) {
+    e.preventDefault();
+    const oldP = document.getElementById('oldPassword').value;
+    const newP = document.getElementById('newPassword').value;
+    const confirmP = document.getElementById('confirmNewPassword').value;
+
+    if (systemUsers[currentUser.username].pass !== oldP) {
+      alert('Mật khẩu hiện tại không chính xác!');
+      return;
+    }
+    if (newP !== confirmP) {
+      alert('Mật khẩu mới và xác nhận mật khẩu không khớp!');
+      return;
+    }
+    if (newP.length < 4) {
+      alert('Mật khẩu mới phải có ít nhất 4 ký tự!');
+      return;
+    }
+
+    systemUsers[currentUser.username].pass = newP;
+    saveUsers();
+    alert('Đổi mật khẩu thành công!');
+    closeChangePassModal();
+  }
+
+  function renderUsersTable() {
+    const tbody = document.getElementById('usersTableBody');
+    if (!tbody) return;
+    const keys = Object.keys(systemUsers);
+    
+    tbody.innerHTML = keys.map(u => {
+      const usr = systemUsers[u];
+      const isSelf = currentUser && currentUser.username === u;
+      return `
+        <tr>
+          <td><strong>${u}</strong></td>
+          <td>${usr.name}</td>
+          <td>${usr.role === 'admin' ? '<strong style="color:var(--primary-dark)">Admin</strong>' : 'User'}</td>
+          <td>
+            ${usr.approved 
+              ? '<span class="badge-pass">Đã phê duyệt</span>' 
+              : '<span class="badge-pending">Chờ phê duyệt</span>'}
+          </td>
+          <td>
+            ${isSelf ? '<em style="color:var(--text-muted)">Đang đăng nhập</em>' : `
+              ${!usr.approved 
+                ? `<button class="btn-success" style="padding:2px 8px;" onclick="approveUser('${u}', true)">✅ Duyệt</button>` 
+                : `<button class="btn-outline" style="padding:2px 8px; color:var(--warning);" onclick="approveUser('${u}', false)">🚫 Hủy duyệt</button>`}
+              <button class="btn-outline" style="padding:2px 8px; color:var(--danger);" onclick="deleteUser('${u}')">🗑️ Xóa</button>
+            `}
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  function approveUser(username, status) {
+    if (currentUser?.role !== 'admin') return;
+    if (systemUsers[username]) {
+      systemUsers[username].approved = status;
+      saveUsers();
+      renderUsersTable();
+    }
+  }
+
+  function deleteUser(username) {
+    if (currentUser?.role !== 'admin') return;
+    if (username === 'admin') { alert('Không thể xóa tài khoản Admin gốc!'); return; }
+    if (!confirm(`Bạn có chắc muốn xóa tài khoản "${username}"?`)) return;
+    delete systemUsers[username];
+    saveUsers();
+    renderUsersTable();
+  }
+
+  function checkAuth() {
+    if (!currentUser) {
+      document.getElementById('loginOverlay').style.display = 'flex';
+      document.getElementById('mainApp').style.display = 'none';
+    } else {
+      document.getElementById('loginOverlay').style.display = 'none';
+      document.getElementById('mainApp').style.display = 'block';
+      document.body.className = currentUser.role === 'admin' ? 'role-admin' : 'role-user';
+      document.getElementById('currentUserDisplay').innerText = `👤 ${currentUser.name}`;
+      document.getElementById('inputUser').value = currentUser.name || '';
+      
+      const scriptUrl = localStorage.getItem('google_sheet_script_url') || '';
+      document.getElementById('inputGoogleSheetUrl').value = scriptUrl;
+      
+      populateRooms();
+      renderHistoryTable();
+      if (currentUser.role === 'admin') renderUsersTable();
+    }
+  }
+
+  // 2. DỮ LIỆU CẤU HÌNH PHÒNG & LỊCH SỬ
+  let roomConfigs = JSON.parse(localStorage.getItem('room_configs_v1')) || [
+    { id: 'room_server', name: 'Phòng Server / IT', tempMin: 18.0, tempMax: 24.0, humidMin: 40.0, humidMax: 60.0, note: 'Chuẩn TIA-942' },
+    { id: 'room_lab', name: 'Phòng Thí Nghiệm / Test', tempMin: 20.0, tempMax: 25.0, humidMin: 45.0, humidMax: 65.0, note: 'Chuẩn ISO 17025' },
+    { id: 'room_kho', name: 'Kho Nguyên Liệu / Mẫu', tempMin: 15.0, tempMax: 28.0, humidMin: 35.0, humidMax: 70.0, note: 'Bảo quản vật tư' },
+    { id: 'room_clean', name: 'Phòng Sạch / Đóng Gói', tempMin: 21.0, tempMax: 23.0, humidMin: 50.0, humidMax: 60.0, note: 'GMP Class D' }
+  ];
+
+  let historyLogs = JSON.parse(localStorage.getItem('temp_humid_logs_v1')) || [
+    { id: 1, roomId: 'room_server', timestamp: '2026-08-19 08:00:00', roomName: 'Phòng Server / IT', temp: 22.0, humid: 50.0, tempRange: '18.0 - 24.0 °C', humidRange: '40.0 - 60.0 %', status: 'ĐẠT', reason: 'Trong giới hạn chuẩn', user: 'Nguyễn Văn A', notes: 'Bình thường' },
+    { id: 2, roomId: 'room_server', timestamp: '2026-08-19 14:00:00', roomName: 'Phòng Server / IT', temp: 23.5, humid: 55.0, tempRange: '18.0 - 24.0 °C', humidRange: '40.0 - 60.0 %', status: 'ĐẠT', reason: 'Trong giới hạn chuẩn', user: 'Nguyễn Văn A', notes: 'Bình thường' },
+    { id: 3, roomId: 'room_server', timestamp: '2026-08-19 20:00:00', roomName: 'Phòng Server / IT', temp: 25.2, humid: 62.0, tempRange: '18.0 - 24.0 °C', humidRange: '40.0 - 60.0 %', status: 'KHÔNG ĐẠT', reason: 'Nhiệt độ CAO, Độ ẩm CAO', user: 'Trần Văn B', notes: 'Điều hòa gặp sự cố' }
+  ];
+
+  function saveConfig() { localStorage.setItem('room_configs_v1', JSON.stringify(roomConfigs)); }
+  function saveLogs() { localStorage.setItem('temp_humid_logs_v1', JSON.stringify(historyLogs)); }
+
+  // 3. ĐIỀU HƯỚNG TABS
+  function switchTab(tabId) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+    
+    if (tabId === 'history') {
+      document.querySelector('.tab-btn:nth-child(1)').classList.add('active');
+      document.getElementById('tab-history').classList.add('active');
+    } else if (tabId === 'chart') {
+      document.querySelector('.tab-btn:nth-child(2)').classList.add('active');
+      document.getElementById('tab-chart').classList.add('active');
+      renderControlCharts();
+    } else if (tabId === 'users') {
+      document.querySelector('.tab-btn:nth-child(3)').classList.add('active');
+      document.getElementById('tab-users').classList.add('active');
+      renderUsersTable();
+    } else if (tabId === 'rooms') {
+      document.querySelector('.tab-btn:nth-child(4)').classList.add('active');
+      document.getElementById('tab-rooms').classList.add('active');
+    } else if (tabId === 'cloud') {
+      document.querySelector('.tab-btn:nth-child(5)').classList.add('active');
+      document.getElementById('tab-cloud').classList.add('active');
+    }
+  }
+
+  // 4. LOAD PHÒNG VÀO CÁC DROPDOWN
+  function populateRooms() {
+    const sel = document.getElementById('inputRoom');
+    const chartSel = document.getElementById('chartRoomSelect');
+    
+    sel.innerHTML = roomConfigs.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
+    chartSel.innerHTML = roomConfigs.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
+    
+    updateRefInfo();
+    renderRoomsTable();
+  }
+
+  function updateRefInfo() {
+    const roomId = document.getElementById('inputRoom').value;
+    const room = roomConfigs.find(r => r.id === roomId);
+    if (room) {
+      document.getElementById('refDisplay').innerHTML = `
+        Nhiệt độ: <span style="color:var(--primary);">${room.tempMin}°C - ${room.tempMax}°C</span> | 
+        Độ ẩm: <span style="color:var(--primary);">${room.humidMin}% - ${room.humidMax}%</span>
+      `;
+    }
+    evaluateRealtime();
+  }
+
+  // 5. ĐÁNH GIÁ THỜI GIAN THỰC
+  function evaluateRealtime() {
+    const roomId = document.getElementById('inputRoom').value;
+    const room = roomConfigs.find(r => r.id === roomId);
+    const tempVal = parseFloat(document.getElementById('inputTemp').value);
+    const humidVal = parseFloat(document.getElementById('inputHumid').value);
+    const tag = document.getElementById('liveConclusion');
+
+    if (isNaN(tempVal) || isNaN(humidVal) || !room) {
+      tag.className = 'status-tag tag-pass';
+      tag.style.background = '#e2e8f0';
+      tag.style.color = '#475569';
+      tag.innerText = 'Chờ nhập đủ thông số';
+      return { pass: false, text: 'Chưa đủ dữ liệu' };
+    }
+
+    let isTempPass = tempVal >= room.tempMin && tempVal <= room.tempMax;
+    let isHumidPass = humidVal >= room.humidMin && humidVal <= room.humidMax;
+
+    if (isTempPass && isHumidPass) {
+      tag.className = 'status-tag tag-pass';
+      tag.innerText = '✅ ĐẠT TIÊU CHUẨN';
+      return { pass: true, text: 'ĐẠT' };
+    } else {
+      let reasons = [];
+      if (!isTempPass) reasons.push(tempVal < room.tempMin ? 'Nhiệt độ THẤP' : 'Nhiệt độ CAO');
+      if (!isHumidPass) reasons.push(humidVal < room.humidMin ? 'Độ ẩm THẤP' : 'Độ ẩm CAO');
+      
+      tag.className = 'status-tag tag-fail';
+      tag.innerText = '❌ KHÔNG ĐẠT (' + reasons.join(', ') + ')';
+      return { pass: false, text: 'KHÔNG ĐẠT', reason: reasons.join(', ') };
+    }
+  }
+
+  // 6. LƯU KẾT QUẢ ĐO & LẤY THỜI GIAN TRỰC TUYẾN
+  async function saveRecord(e) {
+    e.preventDefault();
+    const btnSave = document.getElementById('btnSaveRecord');
+    btnSave.disabled = true;
+    btnSave.innerText = '⏳ Đang lưu & đồng bộ...';
+
+    const roomId = document.getElementById('inputRoom').value;
+    const room = roomConfigs.find(r => r.id === roomId);
+    const temp = parseFloat(document.getElementById('inputTemp').value);
+    const humid = parseFloat(document.getElementById('inputHumid').value);
+    const evalResult = evaluateRealtime();
+
+    const now = new Date();
+    const timestamp = now.getFullYear() + '-' +
+      String(now.getMonth()+1).padStart(2,'0') + '-' +
+      String(now.getDate()).padStart(2,'0') + ' ' +
+      String(now.getHours()).padStart(2,'0') + ':' +
+      String(now.getMinutes()).padStart(2,'0') + ':' +
+      String(now.getSeconds()).padStart(2,'0');
+
+    const logEntry = {
+      id: Date.now(),
+      roomId: roomId,
+      timestamp: timestamp,
+      roomName: room.name,
+      temp: temp,
+      humid: humid,
+      tempRange: `${room.tempMin} - ${room.tempMax} °C`,
+      humidRange: `${room.humidMin} - ${room.humidMax} %`,
+      status: evalResult.pass ? 'ĐẠT' : 'KHÔNG ĐẠT',
+      reason: evalResult.pass ? 'Trong giới hạn chuẩn' : (evalResult.reason || 'Vượt dải tham chiếu'),
+      user: document.getElementById('inputUser').value.trim(),
+      notes: document.getElementById('inputNotes').value.trim()
+    };
+
+    historyLogs.unshift(logEntry);
+    saveLogs();
+    renderHistoryTable();
+
+    const scriptUrl = localStorage.getItem('google_sheet_script_url');
+    if (scriptUrl) {
+      try {
+        await fetch(scriptUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(logEntry)
+        });
+        document.getElementById('cloudSyncStatus').innerText = `✅ Đã đồng bộ bản ghi mới lúc ${timestamp}`;
+      } catch (err) {
+        console.error("Lỗi sync:", err);
+        document.getElementById('cloudSyncStatus').innerText = `⚠️ Lỗi đồng bộ Cloud (đã lưu offline tại máy)`;
+      }
+    }
+
+    if (!evalResult.pass) {
+      triggerWindowsNotification(`⚠️ Cảnh báo nhiệt ẩm: ${room.name}`, `Nhiệt độ: ${temp}°C, Độ ẩm: ${humid}%. Kết luận: KHÔNG ĐẠT!`);
+    }
+
+    document.getElementById('inputTemp').value = '';
+    document.getElementById('inputHumid').value = '';
+    document.getElementById('inputNotes').value = '';
+    evaluateRealtime();
+    
+    btnSave.disabled = false;
+    btnSave.innerText = '💾 Lưu & Đồng Bộ';
+    alert('Đã lưu kết quả đo thành công!');
+  }
+
+  // ĐỒNG BỘ DỮ LIỆU TỪ GOOGLE SHEETS
+  async function syncFromGoogleSheets() {
+    const scriptUrl = localStorage.getItem('google_sheet_script_url');
+    if (!scriptUrl) {
+      alert('Chưa cấu hình URL Google Apps Script! Vui lòng liên hệ Admin để cấu hình.');
+      return;
+    }
+    
+    const statusBox = document.getElementById('cloudSyncStatus');
+    statusBox.innerText = '⏳ Đang tải dữ liệu từ Google Sheets...';
+
+    try {
+      const res = await fetch(scriptUrl);
+      const data = await res.json();
+      if (Array.isArray(data) && data.length > 0) {
+        historyLogs = data.map(d => ({
+          id: d.id || Date.now(),
+          roomId: d.roomId || '',
+          timestamp: String(d.timestamp || ''),
+          roomName: d.roomName || '',
+          temp: parseFloat(d.temp),
+          humid: parseFloat(d.humid),
+          tempRange: d.tempRange || '',
+          humidRange: d.humidRange || '',
+          status: d.status || '',
+          reason: d.reason || '',
+          user: d.user || '',
+          notes: d.notes || ''
+        })).reverse();
+        
+        saveLogs();
+        renderHistoryTable();
+        statusBox.innerText = `✅ Đã đồng bộ ${historyLogs.length} bản ghi từ Google Sheets`;
+        alert(`Đồng bộ thành công ${historyLogs.length} bản ghi từ Google Sheets!`);
+      } else {
+        statusBox.innerText = 'ℹ️ Google Sheets chưa có dữ liệu ghi nhận.';
+      }
+    } catch (err) {
+      console.error(err);
+      statusBox.innerText = '❌ Không thể kết nối với Google Sheets.';
+      alert('Không thể kết nối hoặc tải dữ liệu từ Google Sheets! Vui lòng kiểm tra lại URL Script.');
+    }
+  }
+
+  function saveGoogleSheetConfig() {
+    if (currentUser?.role !== 'admin') return;
+    const url = document.getElementById('inputGoogleSheetUrl').value.trim();
+    localStorage.setItem('google_sheet_script_url', url);
+    alert('Đã lưu cấu hình Google Apps Script URL thành công!');
+  }
+
+  // 7. RENDER BẢNG NHẬT KÝ
+  function renderHistoryTable() {
+    const tbody = document.getElementById('historyTableBody');
+    if (!historyLogs.length) {
+      tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:var(--text-muted); padding:16px;">Chưa có bản ghi nào.</td></tr>';
+      return;
+    }
+    
+    const isAdmin = currentUser && currentUser.role === 'admin';
+
+    tbody.innerHTML = historyLogs.map(log => `
+      <tr>
+        <td><strong>${log.timestamp}</strong></td>
+        <td><strong>${log.roomName}</strong></td>
+        <td><strong style="color:${log.status === 'ĐẠT' ? 'var(--text)' : 'var(--danger)'};">${log.temp} °C</strong> <span style="font-size:11px; color:var(--text-muted);">(${log.tempRange})</span></td>
+        <td><strong style="color:${log.status === 'ĐẠT' ? 'var(--text)' : 'var(--danger)'};">${log.humid} %</strong> <span style="font-size:11px; color:var(--text-muted);">(${log.humidRange})</span></td>
+        <td><span class="${log.status === 'ĐẠT' ? 'badge-pass' : 'badge-fail'}">${log.status}</span></td>
+        <td><em>${log.user}</em></td>
+        <td>${log.notes || '--'}</td>
+        <td class="no-print admin-only">
+          ${isAdmin ? `<button class="btn-outline" style="padding:2px 6px; color:var(--danger);" onclick="deleteLog(${log.id})">🗑️ Xóa</button>` : ''}
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  function deleteLog(id) {
+    if (currentUser?.role !== 'admin') { alert('Chỉ Quản Trị Viên mới có quyền xóa dữ liệu!'); return; }
+    if (!confirm('Bạn có chắc chắn muốn xóa bản ghi này?')) return;
+    historyLogs = historyLogs.filter(l => l.id !== id);
+    saveLogs();
+    renderHistoryTable();
+  }
+
+  function clearAllLogs() {
+    if (currentUser?.role !== 'admin') { alert('Chỉ Quản Trị Viên mới có quyền thao tác!'); return; }
+    if (!confirm('CẢNH BÁO: Thao tác này sẽ xóa toàn bộ lịch sử đo trên máy! Bạn chắc chắn chứ?')) return;
+    historyLogs = [];
+    saveLogs();
+    renderHistoryTable();
+  }
+
+  // 8. CẤU HÌNH PHÒNG
+  function renderRoomsTable() {
+    const tbody = document.getElementById('roomsTableBody');
+    tbody.innerHTML = roomConfigs.map((r, index) => `
+      <tr>
+        <td><strong>${r.name}</strong></td>
+        <td><strong style="color:var(--primary);">${r.tempMin}°C - ${r.tempMax}°C</strong></td>
+        <td><strong style="color:var(--primary);">${r.humidMin}% - ${r.humidMax}%</strong></td>
+        <td>${r.note || '--'}</td>
+        <td>
+          <button class="btn-outline" style="padding:2px 6px;" onclick="editRoom(${index})">✏️ Sửa</button>
+          <button class="btn-outline" style="padding:2px 6px; color:var(--danger);" onclick="deleteRoom(${index})">🗑️ Xóa</button>
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  function showAddRoomModal() {
+    if (currentUser?.role !== 'admin') return;
+    const name = prompt('Nhập tên phòng / khu vực:');
+    if (!name) return;
+    const tMin = parseFloat(prompt('Nhiệt độ tối thiểu (°C):', '20.0'));
+    const tMax = parseFloat(prompt('Nhiệt độ tối đa (°C):', '25.0'));
+    const hMin = parseFloat(prompt('Độ ẩm tối thiểu (%):', '45.0'));
+    const hMax = parseFloat(prompt('Độ ẩm tối đa (%):', '65.0'));
+    const note = prompt('Ghi chú tiêu chuẩn:', 'Tiêu chuẩn nội bộ');
+
+    if (isNaN(tMin) || isNaN(tMax) || isNaN(hMin) || isNaN(hMax)) {
+      alert('Vui lòng nhập đúng số liệu dải chuẩn!'); return;
+    }
+
+    roomConfigs.push({
+      id: 'room_' + Date.now(),
+      name: name,
+      tempMin: tMin,
+      tempMax: tMax,
+      humidMin: hMin,
+      humidMax: hMax,
+      note: note || ''
+    });
+    saveConfig();
+    populateRooms();
+  }
+
+  function editRoom(idx) {
+    if (currentUser?.role !== 'admin') return;
+    const r = roomConfigs[idx];
+    const name = prompt('1/5. Tên phòng / khu vực:', r.name);
+    if (!name) return;
+    const tMin = parseFloat(prompt('2/5. Nhiệt độ tối thiểu (°C):', r.tempMin));
+    const tMax = parseFloat(prompt('3/5. Nhiệt độ tối đa (°C):', r.tempMax));
+    const hMin = parseFloat(prompt('4/5. Độ ẩm tối thiểu (%):', r.humidMin));
+    const hMax = parseFloat(prompt('5/5. Độ ẩm tối đa (%):', r.humidMax));
+    const note = prompt('Ghi chú tiêu chuẩn tham chiếu:', r.note || '');
+
+    if (isNaN(tMin) || isNaN(tMax) || isNaN(hMin) || isNaN(hMax)) {
+      alert('Thông số dải chuẩn không hợp lệ!'); return;
+    }
+
+    r.name = name;
+    r.tempMin = tMin;
+    r.tempMax = tMax;
+    r.humidMin = hMin;
+    r.humidMax = hMax;
+    r.note = note || '';
+    
+    saveConfig();
+    populateRooms();
+    alert('Đã cập nhật cấu hình phòng thành công!');
+  }
+
+  function deleteRoom(idx) {
+    if (currentUser?.role !== 'admin') return;
+    if (roomConfigs.length <= 1) { alert('Hệ thống phải có ít nhất 1 phòng!'); return; }
+    if (!confirm(`Xóa cấu hình phòng "${roomConfigs[idx].name}"?`)) return;
+    roomConfigs.splice(idx, 1);
+    saveConfig();
+    populateRooms();
+  }
+
+  // 9. VẼ BIỂU ĐỒ CONTROL CHART (CHART.JS)
+  let chartTempInstance = null;
+  let chartHumidInstance = null;
+
+  function renderControlCharts() {
+    const selectedRoomId = document.getElementById('chartRoomSelect').value;
+    const room = roomConfigs.find(r => r.id === selectedRoomId);
+    if (!room) return;
+
+    const logs = historyLogs
+      .filter(l => (l.roomId ? l.roomId === selectedRoomId : l.roomName === room.name))
+      .slice().reverse();
+
+    const labels = logs.length ? logs.map(l => l.timestamp.slice(5)) : ['Chưa có dữ liệu'];
+    const tempData = logs.map(l => l.temp);
+    const humidData = logs.map(l => l.humid);
+
+    const tempUCL = Array(labels.length).fill(room.tempMax);
+    const tempLCL = Array(labels.length).fill(room.tempMin);
+    const humidUCL = Array(labels.length).fill(room.humidMax);
+    const humidLCL = Array(labels.length).fill(room.humidMin);
+
+    // Chart Nhiệt Độ
+    const ctxTemp = document.getElementById('tempControlChart').getContext('2d');
+    if (chartTempInstance) chartTempInstance.destroy();
+
+    chartTempInstance = new Chart(ctxTemp, {
+      type: 'line',
+      data: {
+        labels: labels,
+        datasets: [
+          {
+            label: 'Nhiệt độ đo (°C)',
+            data: tempData,
+            borderColor: '#0284c7',
+            backgroundColor: '#0284c7',
+            borderWidth: 2,
+            tension: 0.1,
+            pointRadius: 4
+          },
+          {
+            label: `UCL (Max: ${room.tempMax}°C)`,
+            data: tempUCL,
+            borderColor: '#dc2626',
+            borderDash: [5, 5],
+            pointRadius: 0,
+            borderWidth: 1.5,
+            fill: false
+          },
+          {
+            label: `LCL (Min: ${room.tempMin}°C)`,
+            data: tempLCL,
+            borderColor: '#dc2626',
+            borderDash: [5, 5],
+            pointRadius: 0,
+            borderWidth: 1.5,
+            fill: false
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          y: {
+            suggestedMin: Math.min(room.tempMin - 3, 10),
+            suggestedMax: Math.max(room.tempMax + 3, 35)
+          }
+        }
+      }
+    });
+
+    // Chart Độ Ẩm
+    const ctxHumid = document.getElementById('humidControlChart').getContext('2d');
+    if (chartHumidInstance) chartHumidInstance.destroy();
+
+    chartHumidInstance = new Chart(ctxHumid, {
+      type: 'line',
+      data: {
+        labels: labels,
+        datasets: [
+          {
+            label: 'Độ ẩm đo (%)',
+            data: humidData,
+            borderColor: '#0d9488',
+            backgroundColor: '#0d9488',
+            borderWidth: 2,
+            tension: 0.1,
+            pointRadius: 4
+          },
+          {
+            label: `UCL (Max: ${room.humidMax}%)`,
+            data: humidUCL,
+            borderColor: '#dc2626',
+            borderDash: [5, 5],
+            pointRadius: 0,
+            borderWidth: 1.5,
+            fill: false
+          },
+          {
+            label: `LCL (Min: ${room.humidMin}%)`,
+            data: humidLCL,
+            borderColor: '#dc2626',
+            borderDash: [5, 5],
+            pointRadius: 0,
+            borderWidth: 1.5,
+            fill: false
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          y: {
+            suggestedMin: Math.min(room.humidMin - 10, 20),
+            suggestedMax: Math.max(room.humidMax + 10, 90)
+          }
+        }
+      }
+    });
+  }
+
+  // 10. TIỆN ÍCH XUẤT BÁO CÁO & THÔNG BÁO
+  function exportExcel() {
+    if (!historyLogs.length) { alert('Chưa có dữ liệu để xuất Excel!'); return; }
+    const excelData = historyLogs.map(l => ({
+      "Thời Gian Đo Trực Tuyến": l.timestamp,
+      "Tên Phòng": l.roomName,
+      "Nhiệt Độ (°C)": l.temp,
+      "Chuẩn Nhiệt Độ": l.tempRange,
+      "Độ Ẩm (%)": l.humid,
+      "Chuẩn Độ Ẩm": l.humidRange,
+      "Kết Luận": l.status,
+      "Chi Tiết": l.reason,
+      "Người Đo": l.user,
+      "Ghi Chú": l.notes
+    }));
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet(excelData);
+    XLSX.utils.book_append_sheet(wb, ws, "NhatKy_NhietDo_DoAm");
+    XLSX.writeFile(wb, `BaoCao_NhietDo_DoAm_${new Date().toISOString().substring(0,10)}.xlsx`);
+  }
+
+  function sendSummaryEmail() {
+    if (!historyLogs.length) { alert('Chưa có dữ liệu để gửi email!'); return; }
+    const latest = historyLogs.slice(0, 5);
+    let subject = encodeURIComponent("Báo cáo Nhiệt độ & Độ ẩm - " + new Date().toLocaleDateString('vi-VN'));
+    let body = "Kính gửi Ban Quản lý,\n\nDưới đây là tổng hợp kết quả đo mới nhất:\n\n";
+
+    latest.forEach(l => {
+      body += `• [${l.timestamp}] ${l.roomName}: ${l.temp}°C | ${l.humid}% --> KẾT LUẬN: ${l.status} (${l.user})\n`;
+    });
+
+    body += "\nTrân trọng,\nKỹ thuật viên phụ trách";
+    window.location.href = `mailto:quanly@congty.com?subject=${subject}&body=${encodeURIComponent(body)}`;
+  }
+
+  function requestNotificationPermission() {
+    if (!("Notification" in window)) { alert("Trình duyệt không hỗ trợ Web Notification!"); return; }
+    Notification.requestPermission().then(permission => {
+      if (permission === "granted") triggerWindowsNotification("Thông Báo", "Đã kích hoạt cảnh báo Desktop thành công!");
+    });
+  }
+
+  function triggerWindowsNotification(title, body) {
+    if ("Notification" in window && Notification.permission === "granted") {
+      new Notification(title, { body: body, icon: "https://cdn-icons-png.flaticon.com/512/1684/1684375.png" });
+    }
+  }
+
+  function updateClock() {
+    const now = new Date();
+    document.getElementById('liveClock').innerText = now.toLocaleTimeString('vi-VN');
+    document.getElementById('liveDate').innerText = now.toLocaleDateString('vi-VN');
+  }
+  setInterval(updateClock, 1000);
+  updateClock();
+
+  // Khởi động hệ thống
+  checkAuth();
+</script>
+</body>
+</html>
